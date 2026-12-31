@@ -1,6 +1,6 @@
 # Metasell — CRM platformasi (monorepo)
 
-Hozircha bajarilgan qism: **Prompt 1 — Foundation & RLS** (`packages/db`).
+Bajarilgan: **Prompt 1 — Foundation & RLS** (`packages/db`), **Prompt 2 — Contracts & Core CRM API** (`packages/contracts`, `apps/api`).
 
 ## Tuzilma
 
@@ -13,8 +13,19 @@ packages/db/
   test/rls.test.ts           haqiqiy PostgreSQL'ga qarshi integration testlar
 ```
 
-Rejalashtirilgan, hali yozilmagan: `apps/api`, `apps/worker`, `apps/web`, `apps/voice-agent`,
-`packages/contracts`, `packages/integrations`.
+```
+packages/contracts/        Zod sxemalari, E.164 telefon normalizatsiyasi (UZ default)
+apps/api/src/
+  auth.ts                  Bearer JWT (HS256, aud=metasell-api), requirePermission()
+  requirements.ts          bosqich talablari: required, min_value, regex, has_task, has_call
+  routes/pipelines.ts      GET /api/v1/pipelines, stage requirements CRUD
+  routes/contacts.ts       POST/GET contacts, 3-darajali dedup (phone, email, telegram_id)
+  routes/leads.ts          leads CRUD, GET /api/v1/kanban, POST /api/v1/leads/:id/move
+  routes/tasks.ts          POST /api/v1/tasks, GET /api/v1/today
+```
+
+Hali yozilmagan: `apps/worker`, `apps/web`, `apps/voice-agent`, `packages/integrations`,
+login/parol endpointi (hozir JWT tashqaridan beriladi), webhook inbox.
 
 ## Ishga tushirish
 
@@ -47,3 +58,18 @@ pnpm --filter @metasell/db test
 
 - PgBouncer bilan haqiqiy transaction-pooling testi qilinmagan (faqat `pg` pool bilan).
 - `organizations` jadvalidagi siyosat `id` bo'yicha; tenant yaratish `withTenant` ichida o'z id'si bilan amalga oshiriladi.
+
+## API ishga tushirish
+
+```bash
+pnpm build                       # @metasell/db va @metasell/contracts dist (apps/api buni ishlatadi)
+export RUNTIME_DATABASE_URL=postgres://app_runtime:...@localhost:5432/metasell
+export JWT_SECRET=...            # kamida 32 belgi
+pnpm --filter @metasell/api start
+```
+
+Testlar: `pnpm --filter @metasell/api test` (MIGRATOR_DATABASE_URL va RUNTIME_DATABASE_URL kerak).
+
+Move (`/leads/:id/move`) qoidalari: maqsad bosqich talablari tekshiriladi; yetishmasa 422 va
+`details.missing_fields` qaytadi, hech narsa o'zgarmaydi. `field_patch` faqat `amount`, `loss_reason`,
+`title`, `currency` va `cf:<kalit>` (custom_data) ni qabul qiladi.
