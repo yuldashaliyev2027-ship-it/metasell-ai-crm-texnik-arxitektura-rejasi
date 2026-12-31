@@ -1,6 +1,7 @@
 # Metasell — CRM platformasi (monorepo)
 
-Bajarilgan: **Prompt 1 — Foundation & RLS** (`packages/db`), **Prompt 2 — Contracts & Core CRM API** (`packages/contracts`, `apps/api`).
+Bajarilgan: **Prompt 1 — Foundation & RLS** (`packages/db`), **Prompt 2 — Contracts & Core CRM API** (`packages/contracts`, `apps/api`),
+**Prompt 3 — Webhook Inbox & Audio Pipeline** (`apps/api`, `apps/worker`).
 
 ## Tuzilma
 
@@ -24,8 +25,8 @@ apps/api/src/
   routes/tasks.ts          POST /api/v1/tasks, GET /api/v1/today
 ```
 
-Hali yozilmagan: `apps/worker`, `apps/web`, `apps/voice-agent`, `packages/integrations`,
-login/parol endpointi (hozir JWT tashqaridan beriladi), webhook inbox.
+Hali yozilmagan: `apps/web`, `apps/voice-agent`, `packages/integrations`,
+login/parol endpointi (hozir JWT tashqaridan beriladi).
 
 ## Ishga tushirish
 
@@ -73,3 +74,28 @@ Testlar: `pnpm --filter @metasell/api test` (MIGRATOR_DATABASE_URL va RUNTIME_DA
 Move (`/leads/:id/move`) qoidalari: maqsad bosqich talablari tekshiriladi; yetishmasa 422 va
 `details.missing_fields` qaytadi, hech narsa o'zgarmaydi. `field_patch` faqat `amount`, `loss_reason`,
 `title`, `currency` va `cf:<kalit>` (custom_data) ni qabul qiladi.
+
+## Webhook va audio pipeline
+
+`POST /webhooks/:provider/:endpointId` -> imzo -> `webhook_inbox` (idempotent) + `jobs` -> 200.
+Worker: `webhook.process` -> `call_recordings` -> `audio.ingest` (yuklash -> SHA-256 dedup -> 16 kHz FLAC -> object store).
+
+| Provayder | Imzo |
+|---|---|
+| `meta` | `X-Hub-Signature-256` |
+| `telegram` | `X-Telegram-Bot-Api-Secret-Token` |
+| PBX, `web_form` | `X-Signature`: raw body HMAC-SHA256, hex |
+
+```bash
+pnpm --filter @metasell/worker start   # RUNTIME_DATABASE_URL; ffmpeg kerak
+```
+
+`AUDIO_STORE=local` (default, `AUDIO_LOCAL_ROOT`) yoki `s3` (`S3_BUCKET`, `S3_KMS_KEY_ID`, ixtiyoriy `S3_REGION`, `S3_ENDPOINT`).
+
+Cheklovlar:
+
+- Navbat BullMQ/Redis emas, Postgres (`FOR UPDATE SKIP LOCKED`): inbox va job bitta tranzaksiyada yoziladi.
+- PBX payload'i `NormalizedCallEvent` shaklida kutiladi. onlinePBX, Sipuni, Utel, Binotel'ning asl formatlari uchun adapterlar yozilmagan.
+- `meta`, `telegram`, `web_form` hodisalari inbox'ga yoziladi, lekin qayta ishlanmaydi (`handler_not_implemented`). Meta'ning GET verification challenge'i ham yo'q.
+- `webhook_endpoints.signing_secret` bazada ochiq matnda; production'dan oldin shifrlash kerak.
+- `S3ObjectStore` haqiqiy S3/MinIO'da sinalmagan.

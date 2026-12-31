@@ -7,6 +7,7 @@ import { registerPipelineRoutes } from "./routes/pipelines.js";
 import { registerContactRoutes } from "./routes/contacts.js";
 import { registerLeadRoutes } from "./routes/leads.js";
 import { registerTaskRoutes } from "./routes/tasks.js";
+import { registerWebhookRoutes } from "./routes/webhooks.js";
 
 export interface AppOptions {
   pool: Pool;
@@ -19,6 +20,17 @@ export function buildApp({ pool, jwtSecret, logger = false }: AppOptions): Fasti
 
   app.get("/healthz", async () => ({ ok: true }));
 
+  // Imzo raw body ustida tekshiriladi: JSON'ni buffer sifatida olib, rawBody saqlaymiz.
+  app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
+    (req as unknown as { rawBody: Buffer }).rawBody = body as Buffer;
+    if ((body as Buffer).length === 0) return done(null, undefined);
+    try {
+      done(null, JSON.parse((body as Buffer).toString("utf8")));
+    } catch {
+      done(Object.assign(new Error("invalid JSON"), { statusCode: 400 }), undefined);
+    }
+  });
+
   app.addHook("onRequest", async (req) => {
     if (req.url.startsWith("/api/v1/")) {
       req.auth = await authenticate(req.headers.authorization, jwtSecret);
@@ -29,6 +41,7 @@ export function buildApp({ pool, jwtSecret, logger = false }: AppOptions): Fasti
   registerContactRoutes(app, pool);
   registerLeadRoutes(app, pool);
   registerTaskRoutes(app, pool);
+  registerWebhookRoutes(app, pool);
 
   app.setErrorHandler((error, _req, reply) => {
     const err = error as Error & { statusCode?: number; code?: string };

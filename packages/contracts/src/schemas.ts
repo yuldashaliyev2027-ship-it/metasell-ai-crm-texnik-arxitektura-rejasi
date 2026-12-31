@@ -65,3 +65,23 @@ export interface MissingField {
   rule_type: (typeof REQUIREMENT_TYPES)[number];
   message: string;
 }
+
+export const PBX_PROVIDERS = ["onlinepbx", "sipuni", "utel", "binotel"] as const;
+export const WEBHOOK_PROVIDERS = ["meta", "telegram", "web_form", ...PBX_PROVIDERS] as const;
+
+/** Adapter qatlami chiqaradigan yagona qo'ng'iroq hodisasi (spetsifikatsiya, 3-bo'lim). */
+export const NormalizedCallEventSchema = z.object({
+  idempotency_key: z.string().min(1).max(300),
+  organization_id: uuid.optional(),
+  pbx_provider: z.enum(PBX_PROVIDERS),
+  external_call_id: z.string().min(1).max(200),
+  direction: z.enum(["inbound", "outbound"]),
+  status: z.enum(["answered", "missed", "busy", "failed", "voicemail"]),
+  from_e164: z.string().regex(/^\+\d{7,15}$/).nullable().optional(),
+  to_extension: z.string().max(50).nullable().optional(),
+  duration_sec: z.number().int().min(0).default(0),
+  started_at: z.string().datetime({ offset: true }),
+  recording_url: z.string().url().max(2048).nullable().optional(),
+  recording_expires_at: z.string().datetime({ offset: true }).nullable().optional(),
+});
+export type NormalizedCallEvent = z.infer<typeof NormalizedCallEventSchema>;
